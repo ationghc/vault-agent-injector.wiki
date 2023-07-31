@@ -1,6 +1,6 @@
-Today we'll learn about Kubernetes concepts, by debugging Hashicorps Vault Agent Injector Webhook server. 
+In this session we'll learn about Kubernetes concepts, by debugging Hashicorps Vault Agent Injector Webhook server. 
 
-In this session most of vault-agent-injector dependencies are missing. As a result we'll encounter typical errors that customers face, when deploying vault-agent-injector in their K8s infrastructure. 
+Most of vault-agent-injector dependencies are missing. As a result we'll encounter typical errors that customers would face, when deploying vault-agent-injector in their K8s infrastructure. 
 
 **Session prerequisites:**
 *  K8s Minikube Cluster
