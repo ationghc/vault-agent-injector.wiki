@@ -1,125 +1,118 @@
 Welcome to the vault-agent-injector wiki!
 
-Today we'll inject a vault-agent initContainer and sideContainer into an nginx application pod. Using Hashicorps Vault Agent Injector webhook server.
+Today we'll learn about Hashicorps Vault Agent Injector Webhook server and the Kubernetes concepts associated. In this session most of vault-agent-injector dependencies are missing. We'll encounter typical errors that customers face, when deploying vault-agent-injector in their K8s infrastructure. 
 
-Session prerequisites:
-- K8s Minikube Cluster
-- Vault installed and unsealed
-- K8s Vault Auth Method enabled
+**Session prerequisites:**
+*  K8s Minikube Cluster
+*  Vault installed and unsealed
+*  K8s Vault Auth Method enabled
 
+**What is vault-agent-injector?**
 
-Vault Agent Injector alters a pod spec to include 2 Vault agent containers. Whose job is to retreive secrets from  a vault server and store the secrets in a pods shared volume. Where the main application container 
-can access the secret. 
+* Vault-Agent-Injector is a Webhook server
+* Alters a pods spec to include 2 Vault agent containers
+* The containers job is to retrieve secrets from a vault server
+* Store the secrets in a pods shared volume with main app container
+* Main app container accesses the secret in the shared volume
 
- 
 **Kubernetes Objectives:**
 - Distinguish between kubernetes container types
   - Main App Container
   - initContainer
   - Sidecar
 - Create a Kubernetes deployment object
+- Check deployment state
 - Check container and pod status
-- Query Kubernetes API for pod container names and pod annotations. 
+- Query Kubernetes API for pod container names and annotations
+- Update a deployment object annotations using kubectl patch and kubectl replace commands
 - Check container logs 
 
-
 **Step 1.**
-Clone the nginx-deployment git repo 
-  
-  CLI: 
-  git clone https://github.com/ationghc/vault-agent-injector.git
 
+**Clone the nginx-deployment repo** 
+  
+CLI: Clone GitHub repo to your local directory:
+```
+git clone https://github.com/ationghc/vault-agent-injector.git
+```
 **Step 2.**
-Create an nginx-deployment with 1 replica using the nginx-deployment.yaml supplied in this repo.
- 
- CLI: 
- cd vault-agent-injector; kubectl apply -f nginx-deployment.yaml
 
-Check the status of the nginx-deployment:
+**Create an nginx-deployment with 1 replica using the nginx-deployment.yaml supplied in repo.**
+
+CLI: Reads YAML file and POST it to the K8s API to create a deployment object:
+```
+kubectl apply -f nginx-deployment.yaml
+```
 **Step 3.**
- 
-  CLI: 
-  kubectl get deploy nginx-deployment
-  
-The output below shows the nginx-deployment pod is running, without the two essential containers 
-  - vault-agent-init
-  - vault-agent
-  
 
-**Output of kubectl get deploy**
+**Check the status of the nginx-deployment:**
 
-  ```
+CLI: Retrieves deployment state:
+```
+kubectl get deploy nginx-deployment
+```
+**Output shows nginx-deployment is running with 1 replica and appears to be healthy .**
+
+```
   NAME               READY   UP-TO-DATE   AVAILABLE   AGE
   nginx-deployment   1/1     1            1          70m
- ```
-
-The annotation below triggers vault agent injector to inject containers into a pod.
-   - vault.hashicorp.com/agent-inject: 'true'
-
-Next step check k8s deployment for the required annotations. Use any one of the commands listed to view a deployment annotations.
+```
 **Step 4.**
 
+**The next step is to confirm if the containers were injected into the nginx application pod.**
 
-CLI:
-kubectl annotate --list=true pod nginx-deployment-585f4cdbf-lqklw
-
-kubectl get deployment nginx-deployment -o json | jq -r .spec.template.metadata.annotations
-
-kubectl describe deployment nginx-deployment and check for annotations
-
-kubectl get po nginx-deployment-7b9477ddd8-v7z5x -o yaml
-
-
+CLI: List pods with label app=nginx
 ```
-{
-  "deployment.kubernetes.io/revision": "1",
-  "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"metadata\":{\"annotations\":{},\"labels\":{\"app\":\"nginx\"},\"name\":\"nginx-deployment\",\"namespace\":\"default\"},\"spec\":{\"replicas\":1,\"selector\":{\"matchLabels\":{\"app\":\"nginx\"}},\"template\":{\"metadata\":{\"annotations\":null,\"labels\":{\"app\":\"nginx\"}},\"spec\":{\"containers\":[{\"image\":\"nginx:1.14.2\",\"name\":\"nginx\",\"ports\":[{\"containerPort\":80}]}],\"serviceAccountName\":\"vault-auth\"}}}}\n"
-}
+kubectl get pods -l app=nginx
 ```
-The output above is missing annotation vault.hashicorp.com/agent-inject:true. 
-As a result the pod is deployed with only the main application container nginx.
+**The injection didn't occur as expected, output shows the nginx-deployment pod has 1 of 1 container running.**
+```
+NAME                                READY   STATUS    RESTARTS   AGE
+nginx-deployment-7b9477ddd8-n9tc5   1/1     Running   0          83m
+```
+**Causes of a container injection to not occur in an application pod:**
+* Connectivity issue between vault-agent-injector and K8s API
+* Lack of vault-agent-injector annotations
+* Vault-agent-injector not running
+* Vault-agent-injector service is not reachable
 
-The next step is to update the deployment nginx-deployment with the proper annotations
+**The annotation below triggers vault agent injector to inject vault agent containers into a pod:**
+   - vault.hashicorp.com/agent-inject: 'true' 
+
 **Step 5.**
 
-````
-You can update the deployment nginx-deployment with the patch command for adhoc updates on the fly. 
- - The kubectl patch command takes a partial Kubernetes resource spec as input and merges it into the object. 
- - Its an update command for kubernetes resources.
- - Last patch wins update model
- - Different operations can simultaneously patch a resource at the same time, which will cause an update to be lost
- - Patching is not a recommended approach, because its not an atomic write operation
+**The next step is to check K8s deployment for the required annotation.**.
+
+CLI: Queries API for POD or deployment annotations:
 ```
-
+kubectl get deployment nginx-deployment -o json | jq -r .spec.template.metadata.annotations
 ```
-Update annotations using kubectl patch subcommand:
-
-CLI: Update a single annotation:
-kubectl patch deployment nginx-deployment -p '{"spec": {"template":{"metadata":{"annotations":{"vault.hashicorp.com/agent-inject":"true"}}}} }'
-
-CLI: Update multiple annotations:
-kubectl patch deployment nginx-deployment -p '{"spec": {"template":{"metadata":{"annotations":{"vault.hashicorp.com/tls-skip-verify":"true","vault.hashicorp.com/agent-inject":"true","vault.hashicorp.com/agent-inject-secret-password.txt":"test/secret/super_secret"}}}} }' 
-
+**Output shows no annotations were defined.**
 ```
-**Recommended Approach:**
+null
 ```
-kubectl replace command is the recommended approach, because write operations are atomic. 
-- Updates cannot occur at the same time. 
-- Complete resource spec must be provided in a YAML or JSON file
-- Deletes and recreates a resource with new values you define in your file 
-```
-The next step is to run the kubectl replace command, to update the nginx-deployment with vault-agent-injector annotations.
-
-CLI: Deletes deployment and recreate it with an updated version
-kubectl  replace -f nginx-deployment-annotated.yaml
-
-Next step is to confirm the annotations were applied to the deployment object.
 **Step 6.**
 
-CLI: Checks deployment pod spec annotations
-kubectl get deployment nginx-deployment -o json | jq -r .spec.template.metadata.annotations
+**The next step is to update the deployment nginx-deployment with vault-agent-injector annotations, using kubectl replace.**
 
-The output from the command above shows the annotations were updated/patched successfully.
+CLI: Deletes deployment then recreates it with an updated version
+```
+kubectl  replace -f nginx-deployment-annotated.yaml
+```
+**kubectl replace command**
+* Write operations are atomic
+* Updates cannot occur at the same time. 
+* Complete resource spec must be provided in a YAML or JSON file
+ 
+**Step 7.**
+
+**The next step is to confirm the annotations were applied to the deployment object.**
+
+CLI: Checks deployment pod spec annotations
+```
+kubectl get deployment nginx-deployment -o json | jq -r .spec.template.metadata.annotations
+```
+**The output from the command shows the annotations were updated/patched successfully.**
 ```
 {
   "vault.hashicorp.com/agent-inject": "true",
@@ -127,12 +120,14 @@ The output from the command above shows the annotations were updated/patched suc
   "vault.hashicorp.com/role": "test-app"
 }
 ```
+**Step 8.**
 
-The next step is to confirm the containers were injected into the nginx application pod.
-**Step 7.**
+**The next step is to confirm if the containers were injected into the nginx application pod after updating the deployment annotations.**
 
 CLI: List pods with label app=nginx
+```
 kubectl get pods -l app=nginx
+```
 
 ```
 The output from the command above shows that the vault-agent-injector webhook server injected the vault agent containers into the application pod.
@@ -179,6 +174,32 @@ The vault-agent-injector is reporting a 400 error invalid role name "test-app"
   | * invalid role name "test-app"
    backoff=4m25.27s
 ```
+**Misc Information:**
+
+**Other kubectl commands that list a deployments annotations**
+```
+kubectl annotate --list=true pod nginx-deployment-585f4cdbf-lqklw
+kubectl get deployment nginx-deployment -o json | jq -r .spec.template.metadata.annotations
+kubectl describe deployment nginx-deployment and check for annotations
+kubectl get po nginx-deployment-7b9477ddd8-v7z5x -o yaml
+```
+**You can also update a deployment resource with the patch command. Examples can be found in the Misc Section.** 
+* Adhoc updates on the fly 
+* The kubectl patch command takes a partial Kubernetes resource spec as input and merges it into the object. 
+* It's an update command for a Kubernetes resources.
+* Last patch wins update model
+* Different operations can simultaneously patch a resource at the same time, which will cause an update to be lost
+* Patching is not a recommended approach, because it doesn't support atomic write operations
+
+_Update a deployments annotations using kubectl patch subcommand:_
+```
+CLI: Update a single annotation:
+kubectl patch deployment nginx-deployment -p '{"spec": {"template":{"metadata":{"annotations":{"vault.hashicorp.com/agent-inject":"true"}}}} }'
+
+CLI: Update multiple annotations:
+kubectl patch deployment nginx-deployment -p '{"spec": {"template":{"metadata":{"annotations":{"vault.hashicorp.com/tls-skip-verify":"true","vault.hashicorp.com/agent-inject":"true","vault.hashicorp.com/agent-inject-secret-password.txt":"test/secret/super_secret"}}}} }' 
+```
+
 NEW Session Starting point
 
 
@@ -543,3 +564,4 @@ The next step would be to increase log verbosity on API server and vault-agent-i
 - Create SA default a TOKEN CLI: kubectl create token default
 - Update log_level with curl CLI: curl -k -X PUT -d '4' https://127.0.0.1:50119/debug/flags/v --header "Authorization: Bearer $TOKEN"
 	- Your cluster port is probably different, check with CLI: kubect cluster-info
+***
