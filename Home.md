@@ -1,6 +1,6 @@
-Welcome to the vault-agent-injector wiki!
+Today we'll learn about Kubernetes concepts, by debugging Hashicorps Vault Agent Injector Webhook server. 
 
-Today we'll learn about Hashicorps Vault Agent Injector Webhook server and the Kubernetes concepts associated. In this session most of vault-agent-injector dependencies are missing. We'll encounter typical errors that customers face, when deploying vault-agent-injector in their K8s infrastructure. 
+In this session most of vault-agent-injector dependencies are missing. As a result we'll encounter typical errors that customers face, when deploying vault-agent-injector in their K8s infrastructure. 
 
 **Session prerequisites:**
 *  K8s Minikube Cluster
@@ -31,7 +31,7 @@ Today we'll learn about Hashicorps Vault Agent Injector Webhook server and the K
 
 **Clone the nginx-deployment repo** 
   
-CLI: Clone GitHub repo to your local directory:
+CLI: Clones GitHub repo to your local directory:
 ```
 git clone https://github.com/ationghc/vault-agent-injector.git
 ```
@@ -128,29 +128,27 @@ CLI: List pods with label app=nginx
 ```
 kubectl get pods -l app=nginx
 ```
-
 ```
-The output from the command above shows that the vault-agent-injector webhook server injected the vault agent containers into the application pod.
+The output shows additional containers were injected into the application pod. But none of the containers have a healthy status. 
 - The Ready column shows `0 of 2` container ready
 - The Status column shows `0 of 1 initContainers ready
 ```
-
 ```
 NAME                               READY   STATUS     RESTARTS   AGE
 nginx-deployment-585f4cdbf-6p4pw   0/2     Init:0/1   0          4s
 ```
-
 ```
  - Pod status
     - Init:0/1 means none of the initContainers have completed so far.
     - PodInitializing or Running means the Pod has already finished executing the Init Containers.
 ```
-
-The next step is to check logs:
- - Determine why initContainer did not complete job 
- - Determine why sideCar is not running.
-
 **Step 8.**
+
+**The next step is to check container logs for clues:**
+* Check logs of vault-agent-injector pod
+* Check logs of initContainer 
+* Check logs of K8s API
+ 
 ```
 CLI: Writes vault agent injector container logs to standard output
 kubectl logs vault-agent-injector-8496df644f-kfnbb -f
@@ -162,7 +160,7 @@ CLI:Writes Kubernetes API logs to standard output and search for the string inje
 kubectl logs kube-apiserver-vault-test -n kube-system | grep inject
 ```
 
-The vault-agent-injector is reporting a 400 error invalid role name "test-app"
+**The vault-agent-injector is reporting a 400 error invalid role name "test-app"**
 ```
 2023-07-28T18:28:21.751Z [ERROR] auth.handler: error authenticating:
   error=
@@ -174,6 +172,7 @@ The vault-agent-injector is reporting a 400 error invalid role name "test-app"
   | * invalid role name "test-app"
    backoff=4m25.27s
 ```
+
 **Misc Information:**
 
 **Other kubectl commands that list a deployments annotations**
@@ -183,7 +182,7 @@ kubectl get deployment nginx-deployment -o json | jq -r .spec.template.metadata.
 kubectl describe deployment nginx-deployment and check for annotations
 kubectl get po nginx-deployment-7b9477ddd8-v7z5x -o yaml
 ```
-**You can also update a deployment resource with the patch command. Examples can be found in the Misc Section.** 
+**You can also update a deployment resource with the patch command:** 
 * Adhoc updates on the fly 
 * The kubectl patch command takes a partial Kubernetes resource spec as input and merges it into the object. 
 * It's an update command for a Kubernetes resources.
@@ -191,7 +190,7 @@ kubectl get po nginx-deployment-7b9477ddd8-v7z5x -o yaml
 * Different operations can simultaneously patch a resource at the same time, which will cause an update to be lost
 * Patching is not a recommended approach, because it doesn't support atomic write operations
 
-_Update a deployments annotations using kubectl patch subcommand:_
+**Update a deployments annotations using kubectl patch subcommand:**
 ```
 CLI: Update a single annotation:
 kubectl patch deployment nginx-deployment -p '{"spec": {"template":{"metadata":{"annotations":{"vault.hashicorp.com/agent-inject":"true"}}}} }'
