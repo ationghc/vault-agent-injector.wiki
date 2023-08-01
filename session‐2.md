@@ -26,13 +26,13 @@ Keys
 ----
 devweb-app
 ```
-_Output from list command doesn't include test-app role._
+_Output from list command doesn't include a test-app role._
 
 Step 10.
 
 **Create Vault Kubernetes Auth role test-app:**
 ```
-vault write auth/kubernetes/role/test-app bound_service_account_names=vault-auth bound_service_account_namespaces=default token_policies=test-app
+vault write auth/kubernetes/role/test-app bound_service_account_names=vault bound_service_account_namespaces=default token_policies=test-app
 ```
 _Restricts access by serviceAccount, namespace and assigns a policy for vault generated tokens_
 
@@ -41,29 +41,7 @@ Step 11.
 **Check initContainer logs:**
 ```
 kubectl logs nginx-deployment-585f4cdbf-rrxdk  -c vault-agent-init
-2023-08-01T00:28:33.343Z [WARN] (view) vault.read(test/secret/super_secret): no secret exists at test/secret/super_secret (retry attempt 10 after "1m0s")
-```
-Step 12.
-
-**Enable kv secrets engine and create a secret at path test/secret/super_secret**
-```
-vault secrets enable -path=test kv
-
-vault kv put test/secret/super_secret password=p@ssword
-```
-Step 13.
-
-**Confirm you can retrieve secret:**
-```
-vault kv get test/secret/super_secret
-```
-Step 14.
-
-**Re-check initContainer logs:**
-```
-kubectl logs nginx-deployment-585f4cdbf-tgx75 -c vault-agent-init
-
-2023-08-01T00:34:43.409Z [WARN] (view) vault.read(test/secret/super_secret): vault.read(test/secret/super_secret): Error making API request.
+2023-08-01T19:27:06.607Z [WARN] (view) vault.read(test/secret/super_secret): vault.read(test/secret/super_secret): Error making API request.
 
 URL: GET http://vault.default.svc:8200/v1/test/secret/super_secret
 Code: 403. Errors:
@@ -71,9 +49,9 @@ Code: 403. Errors:
 * 1 error occurred:
 	* permission denied
 ```
-**Create a vault policy with read access for kv secret path test/secret/super_secret:**
+Step 12.
 
-Step 15.
+**Create a vault policy with read access for kv secret path test/secret/super_secret:**
 ```
 vault policy write test-app - <<EOF
 path "test/secret/super_secret" {
@@ -81,30 +59,8 @@ capabilities = ["read"]
 }
 EOF
 ```
-Step 16.
+Step 13.
 
-**Read vault policy test-app:**
-```
-vault policy read test-app
-```
-_Output shows read access for test/secret/super_secret._
-```
-path "test/secret/super_secret" {
-capabilities = ["read"]
-}
-```
-Step 17.
-
-**Initiate the initContainer to re-auth to vault, by scaling the pod down and up:**
-```
-* Scale the deployment down to 0 
-* Scale the deployment back up to 1 replica
-* Recheck the pod container status.
-
-kubectl scale deploy nginx-deployment --replicas=0
-
-kubectl scale deploy nginx-deployment --replicas=1
-```
 **Check pod status:**
 ```
 kubectl get po -l app=nginx
@@ -114,7 +70,7 @@ _Output shows there are 2 of 2 containers running._
 NAME                               READY   STATUS    RESTARTS   AGE
 nginx-deployment-68f94459b-6fx4z   2/2     Running   0          114m
 ```
-Step 18.
+Step 14.
 
 **Check initContainer status:**
 ```
