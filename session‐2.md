@@ -30,6 +30,7 @@ vault write auth/kubernetes/role/test-app bound_service_account_names=vault-auth
 **Step 12.**
 
 CLI:
+
 ```
 kubectl logs nginx-deployment-585f4cdbf-rrxdk  -c vault-agent-init
 ```
@@ -83,6 +84,7 @@ Code: 403. Errors:
 **Next step is to create a vault policy to allow read access to the kv secret.**
 
 ```
+
 CLI: Create a vault policy named test-app with read permissions on kv secrets path "test/secret/super_secret"
 
 ```
@@ -101,6 +103,7 @@ EOF
 **The next step is to read vault policy test-app.**
 
 CLI: Read vault policy test-app:
+
 ```
 vault policy read test-app
 ```
@@ -127,17 +130,32 @@ kubectl scale deploy nginx-deployment --replicas=0
 
 CLI: Scale deployment up to 1 replica
 kubectl scale deploy nginx-deployment --replicas=1
-
+```
 CLI: 
 kubectl get po -l app=nginx
 ```
 
-At this point the pods initContainer should've successfully retrieved a token from vault and the main app container nginx and sideCar container vault-agent should be running now.
-
+```
+**The output shows there are 2 of 2 containers running.**
 ```
 NAME                               READY   STATUS    RESTARTS   AGE
 nginx-deployment-68f94459b-6fx4z   2/2     Running   0          114m
 ```
+
+**Step 19.
+
+**Re-Check logs of initContainer**
+
+
+* initContainer successfully retrieved a token from vault 
+* initContainer stored the secret in the mount path /vault/secrets
+* initContainer terminated after completing its job
+* Main app container nginx is running
+* Main app is able to retrieve a token from the mount path /vault/secrets
+* sideCar container vault-agent is running
+* sideCar container periodically renews token
+* sideCar container periodically checks for updated secrets
+
 
 **IGNORE INFORMATION BELOW:**
 
