@@ -71,7 +71,7 @@ Code: 403. Errors:
 * 1 error occurred:
 	* permission denied
 ```
-_Create a vault policy with read access for the kv secret path test/secret/super_secret:_
+_Create a vault policy with read access for kv secret path test/secret/super_secret:_
 Step 15.
 ```
 vault policy write test-app - <<EOF
@@ -86,7 +86,7 @@ Step 16.
 ```
 vault policy read test-app
 ```
-_Output shows read access on test/secret/super_secret._
+_Output shows read access for test/secret/super_secret._
 ```
 path "test/secret/super_secret" {
 capabilities = ["read"]
@@ -118,29 +118,50 @@ Step 18.
 **Check initContainer status:**
 ```
 kubectl get po nginx-deployment-585f4cdbf-wjt7g -o json | jq '.status.initContainerStatuses'
-```
-**Vault-agent-init:**
-* initContainer created sink file at configured location path=/home/vault/.vault-token
-* initContainer successfully authenticated vault K8s auth method
-* initContainer successfully retrieved a token from vault 
-* initContainer wrote a token to the sink location
-* initContainer retrieved and rendered a secret to /vault/secrets/password.txt
-* initContainer terminated after completing its job
+
+"containerID": "docker://18c25eac4d55aa374419f18b8b38442ebcf617ad73fb4f9521fea414e539a4a2",
+    "image": "hashicorp/vault:1.12.0",
+    "imageID": "docker-pullable://hashicorp/vault@sha256:0723b1e86ef211de2f63aba10bc540956a771a6ae202f776c92bb7dfd32e6267",
+    "lastState": {},
+    "name": "vault-agent-init",
+    "ready": true,
+    "restartCount": 0,
+    "state": {
+      "terminated": {
+        "containerID": "docker://18c25eac4d55aa374419f18b8b38442ebcf617ad73fb4f9521fea414e539a4a2",
+        "exitCode": 0,
+        "finishedAt": "2023-08-01T16:46:57Z",
+        "reason": "Completed",
+        "startedAt": "2023-08-01T16:46:56Z"
 ```
 **Check sideCar and main app container status:**
 ```
 kubectl get po nginx-deployment-585f4cdbf-wjt7g -o json | jq '.status.containerStatuses'
-```
-**Nginx:**
-```
-* Main app container nginx state transitioned from pending to running
-* Main app is now able to retrieve a token from the mount path /vault/secrets
-```
-**Vault-agent**
-```
-* sideCar container vault-agent transitioned from pending to running
-* sideCar container is periodically renewing tokens
-* sideCar container is periodically checking for updated secrets
+
+containerID": "docker://272f29527ed89aa26fbc74e9508490eddff0c9dbe096e3dcd83425747bbd0fd4",
+    "image": "nginx:1.14.2",
+    "imageID": "docker-pullable://nginx@sha256:f7988fb6c02e0ce69257d9bd9cf37ae20a60f1df7563c3a2a6abe24160306b8d",
+    "lastState": {},
+    "name": "nginx",
+    "ready": true,
+    "restartCount": 0,
+    "started": true,
+    "state": {
+      "running": {
+        "startedAt": "2023-08-01T16:46:57Z"
+   -------------------------------------------
+    "containerID": "docker://4b7dec247ad0ad190381805fcb857c3119b5dbd54fb7e3067254a616c9a721a5",
+    "image": "hashicorp/vault:1.12.0",
+    "imageID": "docker-pullable://hashicorp/vault@sha256:0723b1e86ef211de2f63aba10bc540956a771a6ae202f776c92bb7dfd32e6267",
+    "lastState": {},
+    "name": "vault-agent",
+    "ready": true,
+    "restartCount": 0,
+    "started": true,
+    "state": {
+      "running": {
+        "startedAt": "2023-08-01T16:46:57Z"
+
 ```
 **Re-Check logs of initContainer:**
 ```
@@ -173,8 +194,26 @@ kubectl logs nginx-deployment-585f4cdbf-4bxwk -c vault-agent-init
 2023-08-01T16:46:57.027Z [INFO]  auth.handler: shutdown triggered, stopping lifetime watcher
 2023-08-01T16:46:57.027Z [INFO]  auth.handler: auth handler stopped
 ```
-
-
+**Vault-agent-init:**
+```
+* initContainer created sink file at configured location path=/home/vault/.vault-token
+* initContainer successfully authenticated vault K8s auth method
+* initContainer successfully retrieved a token from vault 
+* initContainer wrote a token to the sink location
+* initContainer retrieved and rendered a secret to /vault/secrets/password.txt
+* initContainer terminated after completing its job
+```
+**Nginx:**
+```
+* Main app container nginx state transitioned from pending to running
+* Main app is now able to retrieve a token from the mount path /vault/secrets
+```
+**Vault-agent**
+```
+* sideCar container vault-agent transitioned from pending to running
+* sideCar container is periodically renewing tokens
+* sideCar container is periodically checking for updated secrets
+```
 
 
 
