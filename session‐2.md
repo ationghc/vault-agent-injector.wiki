@@ -153,7 +153,7 @@ kubectl logs nginx-deployment-585f4cdbf-4bxwk -c vault-agent-init
 ```
 **Confirm secret was written to the main app container**
 ```
-kubectl exec -ti nginx-deployment-585f4cdbf-z795l -- cat /vault/secrets/password.txt
+kubectl exec -ti nginx-deployment-585f4cdbf-z795l -c nginx -- cat /vault/secrets/password.txt
 ```
 **Vault-agent-init:**
 ```
