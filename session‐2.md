@@ -151,6 +151,10 @@ kubectl logs nginx-deployment-585f4cdbf-4bxwk -c vault-agent-init
 2023-08-01T16:46:57.027Z [INFO]  auth.handler: shutdown triggered, stopping lifetime watcher
 2023-08-01T16:46:57.027Z [INFO]  auth.handler: auth handler stopped
 ```
+**Confirm secret was written to the main app container**
+```
+kubectl exec -ti nginx-deployment-585f4cdbf-z795l -- cat /vault/secrets/password.txt
+```
 **Vault-agent-init:**
 ```
 * initContainer created sink file at configured location path=/home/vault/.vault-token
