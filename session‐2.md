@@ -1,14 +1,14 @@
 This is session #2 of learning Kubernetes, while debugging vault-agent-injector.
 
-**Step 9.**
+Step 9.
 
-_Check K8s auth config and auth role._
+**Check K8s auth config and auth role:**
 ```
-CLI: Opens a shell into the pod:
+Open a shell into the pod:
 kubectl exec -it vault-0 /bin/sh
 ```
+**Print K8s auth method configuration:**
 ```
-CLI: Prints K8s auth method configuration:
 vault read auth/kubernetes/config
 Key                       Value
 ---                       -----
@@ -19,8 +19,8 @@ kubernetes_ca_cert        -----BEGIN CERTIFICATE----- REDACTED -----END CERTIFIC
 kubernetes_host           https://10.96.0.1:443
 pem_keys                  []
 ```
+**List K8s auth roles:**
 ```
-CLI: List K8s auth roles:
 vault list auth/kubernetes/role
 Keys
 ----
@@ -28,42 +28,39 @@ devweb-app
 ```
 _Output from list command doesn't include test-app role._
 
-**Step 10.**
+Step 10.
 
-_Create Vault Kubernetes Auth role test-app:_
+**Create Vault Kubernetes Auth role test-app:**
 ```
-CLI: Restricts access by serviceAccount, namespaces and assigns a policy for vault generated tokens:
 vault write auth/kubernetes/role/test-app bound_service_account_names=vault-auth bound_service_account_namespaces=default token_policies=test-app
 ```
-**Step 11.**
+_Restricts access by serviceAccount, namespace and assigns a policy for vault generated tokens_
+
+Step 11.
    
-_Check initContainer logs_
+**Check initContainer logs:**
 ```
 kubectl logs nginx-deployment-585f4cdbf-rrxdk  -c vault-agent-init
 2023-08-01T00:28:33.343Z [WARN] (view) vault.read(test/secret/super_secret): no secret exists at test/secret/super_secret (retry attempt 10 after "1m0s")
 ```
-**Step 12.**
+Step 12.
 
-_Enable kv secrets engine and create a secret at path test/secret/super_secret_
+**Enable kv secrets engine and create a secret at path test/secret/super_secret**
 ```
-CLI: Enable kv secrets engine at path test:
 vault secrets enable -path=test kv
 
-CLI: Create a secret at path
 vault kv put test/secret/super_secret password=p@ssword
 ```
-**Step 13.**
+Step 13.
 
-_Confirm you can retrieve secret:_
+**Confirm you can retrieve secret:**
 ```
-CLI: Retrieves kv secret super_secret:
 vault kv get test/secret/super_secret
 ```
-**Step 14.**
+Step 14.
 
-_Re-check initContainer logs:_
+**Re-check initContainer logs:**
 ```
-CLI:
 kubectl logs nginx-deployment-585f4cdbf-tgx75 -c vault-agent-init
 
 2023-08-01T00:34:43.409Z [WARN] (view) vault.read(test/secret/super_secret): vault.read(test/secret/super_secret): Error making API request.
@@ -74,9 +71,8 @@ Code: 403. Errors:
 * 1 error occurred:
 	* permission denied
 ```
-**Step 15.**
-
 _Create a vault policy with read access for the kv secret path test/secret/super_secret:_
+Step 15.
 ```
 vault policy write test-app - <<EOF
 path "test/secret/super_secret" {
@@ -84,9 +80,9 @@ capabilities = ["read"]
 }
 EOF
 ```
-**Step 16.**
+Step 16.
 
-_Read vault policy test-app:_
+**Read vault policy test-app:**
 ```
 vault policy read test-app
 ```
@@ -96,21 +92,20 @@ path "test/secret/super_secret" {
 capabilities = ["read"]
 }
 ```
-**Step 17.**
+Step 17.
 
-_Initiate the initContainer to re-auth to vault:_ 
+**Initiate the initContainer to re-auth to vault, by scaling the pod down and up:**
 ```
 * Scale the deployment down to 0 
 * Scale the deployment back up to 1 replica
 * Recheck the pod container status.
 
-CLI: Scale deployment down to 0 replicas
 kubectl scale deploy nginx-deployment --replicas=0
 
-CLI: Scale deployment up to 1 replica
 kubectl scale deploy nginx-deployment --replicas=1
-
-CLI: 
+```
+**Check status of pod:**
+```
 kubectl get po -l app=nginx
 ```
 _Output shows there are 2 of 2 containers running._
@@ -118,11 +113,39 @@ _Output shows there are 2 of 2 containers running._
 NAME                               READY   STATUS    RESTARTS   AGE
 nginx-deployment-68f94459b-6fx4z   2/2     Running   0          114m
 ```
-**Step 18.**
+Step 18.
 
-_Re-Check logs of initContainer_
-
+**Check initContainer status:**
+```
+kubectl get po nginx-deployment-585f4cdbf-wjt7g -o json | jq '.status.initContainerStatuses'
+```
+**Vault-agent-init:**
+* initContainer created sink file at configured location path=/home/vault/.vault-token
+* initContainer successfully authenticated vault K8s auth method
+* initContainer successfully retrieved a token from vault 
+* initContainer wrote a token to the sink location
+* initContainer retrieved and rendered a secret to /vault/secrets/password.txt
+* initContainer terminated after completing its job
+```
+**Check sideCar and main app container status:**
+```
+kubectl get po nginx-deployment-585f4cdbf-wjt7g -o json | jq '.status.containerStatuses'
+```
+**Nginx:**
+```
+* Main app container nginx state transitioned from pending to running
+* Main app is now able to retrieve a token from the mount path /vault/secrets
+```
+**Vault-agent**
+```
+* sideCar container vault-agent transitioned from pending to running
+* sideCar container is periodically renewing tokens
+* sideCar container is periodically checking for updated secrets
+```
+**Re-Check logs of initContainer:**
+```
 kubectl logs nginx-deployment-585f4cdbf-4bxwk -c vault-agent-init
+```
 ```
 2023-08-01T16:46:56.895Z [INFO]  sink.file: creating file sink
 2023-08-01T16:46:56.895Z [INFO]  sink.file: file sink configured: path=/home/vault/.vault-token mode=-rw-r-----
@@ -150,33 +173,7 @@ kubectl logs nginx-deployment-585f4cdbf-4bxwk -c vault-agent-init
 2023-08-01T16:46:57.027Z [INFO]  auth.handler: shutdown triggered, stopping lifetime watcher
 2023-08-01T16:46:57.027Z [INFO]  auth.handler: auth handler stopped
 ```
-**Check initContainer status:**
-```
-kubectl get po nginx-deployment-585f4cdbf-wjt7g -o json | jq '.status.initContainerStatuses'
-```
-**Check sideCar and main app container status:**
-```
-kubectl get po nginx-deployment-585f4cdbf-wjt7g -o json | jq '.status.containerStatuses'
-```
-**Vault-agent-init:**
-* initContainer created sink file at configured location path=/home/vault/.vault-token
-* initContainer successfully authenticated vault K8s auth method
-* initContainer successfully retrieved a token from vault 
-* initContainer wrote a token to the sink location
-* initContainer retrieved and rendered a secret to /vault/secrets/password.txt
-* initContainer terminated after completing its job
-```
-```
-**Nginx:**
-* Main app container nginx state transitioned from pending to running
-* Main app is now able to retrieve a token from the mount path /vault/secrets
-```
-```
-**Vault-agent**
-* sideCar container vault-agent transitioned from pending to running
-* sideCar container is periodically renewing tokens
-* sideCar container is periodically checking for updated secrets
-```
+
 
 
 
