@@ -3,21 +3,12 @@ This is session #2 of learning Kubernetes, while debugging vault-agent-injector.
 **Step 6.**
 
 **Update the deployment with vault-agent-injector annotations, using kubectl replace.**
-
-CLI: Deletes deployment then recreates it with an updated version
 ```
 kubectl  replace -f nginx-deployment-annotated.yaml
 ```
-**kubectl replace command**
-* Write operations are atomic
-* Updates cannot occur at the same time. 
-* Complete resource spec must be provided in a YAML or JSON file
- 
 **Step 7.**
 
 **The next step is to confirm the annotations were applied to the deployment object.**
-
-CLI: Checks deployment pod spec annotations
 ```
 kubectl get deployment nginx-deployment -o json | jq -r .spec.template.metadata.annotations
 ```
@@ -25,47 +16,34 @@ kubectl get deployment nginx-deployment -o json | jq -r .spec.template.metadata.
 ```
 {
   "vault.hashicorp.com/agent-inject": "true",
-  "vault.hashicorp.com/agent-inject-secret-password.txt": "test/secret/super_secret",
+  "vault.hashicorp.com/agent-inject-secret-password.txt": "test/secret",
   "vault.hashicorp.com/role": "test-app"
 }
 ```
 **Step 8.**
 
-**The next step is to confirm if the containers were injected into the nginx application pod after updating the deployment annotations.**
-
-CLI: List pods with label app=nginx
+**Confirm if the containers were injected into the nginx application pod.**
 ```
 kubectl get pods -l app=nginx
-```
-```
-The output shows additional containers were injected into the application pod. But none of the containers have a healthy status. 
-- The Ready column shows `0 of 2` container ready
-- The Status column shows `0 of 1 initContainers ready
 ```
 ```
 NAME                               READY   STATUS     RESTARTS   AGE
 nginx-deployment-585f4cdbf-6p4pw   0/2     Init:0/1   0          4s
 ```
-```
- - Pod status
-    - Init:0/1 means none of the initContainers have completed so far.
-    - PodInitializing or Running means the Pod has already finished executing the Init Containers.
-```
-**Step 8.**
+**Pod status:**
+  - Init:0/1 means none of the initContainers have completed so far.
+  - PodInitializing or Running means the Pod has already finished executing the Init Containers.
 
-**The next step is to check container logs for clues:**
+**Step 9.**
+
+**The next step is to check container logs:**
 * Check logs of vault-agent-injector pod
 * Check logs of initContainer 
 * Check logs of K8s API
  
 ```
-CLI: Writes vault agent injector container logs to standard output
 kubectl logs vault-agent-injector-8496df644f-kfnbb -f
-
-CLI: Writes application pod initContainer logs to standard output
 kubectl logs nginx-deployment-585f4cdbf-6p4pw -c vault-agent-init -f
-
-CLI:Writes Kubernetes API logs to standard output and search for the string inject
 kubectl logs kube-apiserver-vault-test -n kube-system | grep inject
 ```
 
@@ -81,86 +59,60 @@ kubectl logs kube-apiserver-vault-test -n kube-system | grep inject
   | * invalid role name "test-app"
    backoff=4m25.27s
 ```
-**The error above means that the role defined in the deployments annotation doesn't exist.**
-
 **The output from logs command provides key troubleshooting information:**
  ```
   - The error shows a Kubernetes auth role test-app is invalid
   - The error shows the Kubernetes Auth config path is set to auth/kubernetes
   - The error shows the fqdn of the vault server http://vault.default.svc:8200
   ```
-
-Step 9.
+**Step 10.**
 
 **Check K8s auth config and auth role:**
 ```
-Open a shell into the pod:
-kubectl exec -it vault-0 /bin/sh
-```
-**Print K8s auth method configuration:**
-```
-vault read auth/kubernetes/config
-Key                       Value
----                       -----
-disable_iss_validation    true
-disable_local_ca_jwt      false
-issuer                    n/a
-kubernetes_ca_cert        -----BEGIN CERTIFICATE----- REDACTED -----END CERTIFICATE-----                           
-kubernetes_host           https://10.96.0.1:443
-pem_keys                  []
-```
-**List K8s auth roles:**
-```
+kubectl exec vault-0 -- vault read auth/kubernetes/config
 vault list auth/kubernetes/role
-Keys
-----
-devweb-app
 ```
-_Output from list command doesn't include a test-app role._
 
-Step 10.
+**Step 11.**
 
 **Create Vault Kubernetes Auth role test-app:**
 ```
 vault write auth/kubernetes/role/test-app bound_service_account_names=vault bound_service_account_namespaces=default token_policies=test-app
 ```
-_Restricts access by serviceAccount, namespace and assigns a policy for vault generated tokens_
-
-Step 11.
+**Step 12.**
    
 **Check initContainer logs:**
 ```
 kubectl logs nginx-deployment-585f4cdbf-rrxdk  -c vault-agent-init
-2023-08-01T19:27:06.607Z [WARN] (view) vault.read(test/secret/super_secret): vault.read(test/secret/super_secret): Error making API request.
+2023-08-01T19:27:06.607Z [WARN] (view) vault.read(test/secret): vault.read(test/secret): Error making API request.
 
-URL: GET http://vault.default.svc:8200/v1/test/secret/super_secret
+URL: GET http://vault.default.svc:8200/v1/test/secret
 Code: 403. Errors:
 
 * 1 error occurred:
 	* permission denied
 ```
-Step 12.
+**Step 13.**
 
-**Create a vault policy with read access for kv secret path test/secret/super_secret:**
+**Create a vault policy with read access for kv secret path test/secret:**
 ```
 vault policy write test-app - <<EOF
-path "test/secret/super_secret" {
+path "test/secret" {
 capabilities = ["read"]
 }
 EOF
 ```
-Step 13.
+**Step 14.**
 
 **Check pod status:**
 ```
 kubectl get po -l app=nginx
 ```
-_Output shows there are 2 of 2 containers running._
 ```
 NAME                               READY   STATUS    RESTARTS   AGE
 nginx-deployment-68f94459b-6fx4z   2/2     Running   0          114m
 ```
-Step 14.
+**Step 15.**
 
 **Check initContainer status:**
 ```
@@ -208,13 +160,11 @@ containerID": "docker://272f29527ed89aa26fbc74e9508490eddff0c9dbe096e3dcd8342574
     "state": {
       "running": {
         "startedAt": "2023-08-01T16:46:57Z"
-
 ```
 **Re-Check logs of initContainer:**
 ```
 kubectl logs nginx-deployment-585f4cdbf-4bxwk -c vault-agent-init
-```
-```
+
 2023-08-01T16:46:56.895Z [INFO]  sink.file: creating file sink
 2023-08-01T16:46:56.895Z [INFO]  sink.file: file sink configured: path=/home/vault/.vault-token mode=-rw-r-----
 2023-08-01T16:46:56.895Z [INFO]  template.server: starting template server
